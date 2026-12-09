@@ -17,6 +17,8 @@ object Durum {
     @Volatile var hata: String? = null
     @Volatile var servis: YayinServisi? = null
     val izleyici = AtomicInteger(0)
+    /** Uygulamanin ekranlarindan biri acik mi (sayac). */
+    val onPlanda = AtomicInteger(0)
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
     private val kilit = java.lang.Object()
@@ -67,6 +69,21 @@ object Ayarlar {
     var agModu = "oto"
         private set
 
+    private val otoSureler = listOf(60, 300, 0)
+    var otoKapanmaSn = 60
+        private set
+
+    fun otoAdi(): String = when (otoKapanmaSn) {
+        0 -> "Kapalı"
+        60 -> "1 dk"
+        else -> "${otoKapanmaSn / 60} dk"
+    }
+
+    fun otoDegistir(c: Context) {
+        otoKapanmaSn = otoSureler[(otoSureler.indexOf(otoKapanmaSn) + 1) % otoSureler.size]
+        kaydet(c)
+    }
+
     fun agAdi(): String = agAdlari[agModu] ?: agModu
 
     fun agDegistir(c: Context) {
@@ -81,6 +98,7 @@ object Ayarlar {
         uygula()
         Durum.fps = p.getInt("fps", 30).let { if (it in fpsler) it else 30 }
         agModu = p.getString("ag", "oto")?.takeIf { it in agModlari } ?: "oto"
+        otoKapanmaSn = p.getInt("oto", 60).let { if (it in otoSureler) it else 60 }
     }
 
     private fun uygula() {
@@ -107,6 +125,7 @@ object Ayarlar {
             .putInt("kalite", kaliteNo)
             .putInt("fps", Durum.fps)
             .putString("ag", agModu)
+            .putInt("oto", otoKapanmaSn)
             .apply()
     }
 }

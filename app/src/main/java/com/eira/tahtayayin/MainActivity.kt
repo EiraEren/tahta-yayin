@@ -26,18 +26,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-object Renk {
-    val ARKA = 0xFF0B1220.toInt()
-    val KART = 0xFF151F33.toInt()
-    val KART2 = 0xFF1E2A44.toInt()
-    val MAVI = 0xFF3B82F6.toInt()
-    val TURKUAZ = 0xFF14B8A6.toInt()
-    val MOR = 0xFF8B5CF6.toInt()
-    val YESIL = 0xFF22C55E.toInt()
-    val KIRMIZI = 0xFFEF4444.toInt()
-    val YAZI = 0xFFE5E7EB.toInt()
-    val SOLUK = 0xFF94A3B8.toInt()
-}
 
 class MainActivity : Activity() {
 
@@ -66,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var agAdYazi: TextView
     private lateinit var agQr: ImageView
     private lateinit var agDeger: TextView
+    private lateinit var otoDeger: TextView
     private var sonAgQr: String? = null
     private lateinit var agTekrar: TextView
     private var bekleyenIs: (() -> Unit)? = null
@@ -91,9 +80,11 @@ class MainActivity : Activity() {
             if (kalin) typeface = Typeface.DEFAULT_BOLD
         }
 
+    private val yog: Float get() = resources.displayMetrics.density
+
     private fun kart() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = yuvarlak(Renk.KART, 20)
+        background = Tema.kart(yog)
         setPadding(dp(18), dp(18), dp(18), dp(18))
     }
 
@@ -118,6 +109,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Durum.onPlanda.incrementAndGet()
         val bk = bekleyenKonum
         if (bk != null) {
             bekleyenKonum = null
@@ -141,6 +133,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        Durum.onPlanda.decrementAndGet()
         ui.removeCallbacks(yenileyici)
     }
 
@@ -156,7 +149,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         baslik.addView(
-            yazi("📡", 26f).apply { gravity = Gravity.CENTER; background = yuvarlak(Renk.MAVI, 16) },
+            yazi("📡", 26f).apply { gravity = Gravity.CENTER; background = Tema.gecis(yog, 16) },
             LinearLayout.LayoutParams(dp(52), dp(52))
         )
         val baslikMetin = LinearLayout(this).apply {
@@ -172,7 +165,7 @@ class MainActivity : Activity() {
         val durum = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = yuvarlak(Renk.KART, 18)
+            background = Tema.kart(yog, 18)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         nokta = View(this).apply { background = daire(Renk.SOLUK) }
@@ -180,7 +173,7 @@ class MainActivity : Activity() {
         durumYazi = yazi("Yayın kapalı", 16f, kalin = true).apply { setPadding(dp(10), 0, 0, 0) }
         durum.addView(durumYazi, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         izleyiciYazi = yazi("👁 0", 16f).apply {
-            background = yuvarlak(Renk.KART2, 12)
+            background = Tema.ikon(yog, Renk.MAVI, 12)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
         durum.addView(izleyiciYazi)
@@ -194,8 +187,8 @@ class MainActivity : Activity() {
         modKutu.addView(
             yazi("▶", 54f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
-                background = daire(Renk.MAVI)
-                elevation = dp(8).toFloat()
+                background = Tema.gecis(yog, oval = true)
+                elevation = dp(10).toFloat()
                 setOnClickListener { secimGoster() }
             },
             LinearLayout.LayoutParams(dp(170), dp(170))
@@ -215,7 +208,7 @@ class MainActivity : Activity() {
             hap("■  Yayını durdur", Renk.KIRMIZI) { durdur() },
             LinearLayout.LayoutParams(0, dp(60), 1f)
         )
-        cizimeDon = hap("✏️  Tahtaya geç", Renk.MOR) { startActivity(Intent(this, CizimActivity::class.java)) }
+        cizimeDon = hap("✏️  Tahtaya geç", Renk.MAVI) { startActivity(Intent(this, CizimActivity::class.java)) }
         calisKutu.addView(cizimeDon, LinearLayout.LayoutParams(0, dp(60), 1f).apply { leftMargin = dp(12) })
         kok.addView(calisKutu, lp(22))
 
@@ -242,22 +235,33 @@ class MainActivity : Activity() {
         adres.addView(digerYazi)
         agTekrar = hap("📡  Kendi Wi-Fi'ı kur", Renk.TURKUAZ) { agiYenidenKur() }.apply { visibility = View.GONE }
         adres.addView(agTekrar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(14) })
-        kok.addView(adres, lp(28))
 
         // --- uygulamanin kendi Wi-Fi agi (SIM'siz tabletler icin)
         agKart = kart().apply { gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE }
-        agKart.addView(yazi("📶  Önce tahtayı bu Wi-Fi'ye bağla", 15f, Renk.SOLUK).apply { gravity = Gravity.CENTER })
+        agKart.addView(yazi("① 📶  Tahtayı bu Wi-Fi'ye bağla", 15f, Renk.SOLUK).apply { gravity = Gravity.CENTER })
         agAdYazi = yazi("", 18f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
         agKart.addView(agAdYazi)
         agQr = ImageView(this).apply {
             background = yuvarlak(Color.WHITE, 16)
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
-        agKart.addView(agQr, LinearLayout.LayoutParams(dp(170), dp(170)).apply { topMargin = dp(10) })
+        agKart.addView(agQr, LinearLayout.LayoutParams(dp(220), dp(220)).apply { topMargin = dp(10) })
         agKart.addView(yazi("Telefonla okutunca Wi-Fi'ye kendiliğinden bağlanır", 12f, Renk.SOLUK).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
         })
-        kok.addView(agKart, kok.childCount - 1, lp(28)) // adres kartinin ustune
+        // genis ekranda (tablet) Wi-Fi QR'i ile adres QR'i yan yana
+        val genis = resources.configuration.screenWidthDp >= 600
+        val qrSatir = LinearLayout(this).apply {
+            orientation = if (genis) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        }
+        if (genis) {
+            qrSatir.addView(agKart, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dp(7) })
+            qrSatir.addView(adres, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { leftMargin = dp(7) })
+        } else {
+            qrSatir.addView(agKart, lp(0))
+            qrSatir.addView(adres, lp(14))
+        }
+        kok.addView(qrSatir, lp(28))
 
         // --- kutucuklar
         val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -287,6 +291,18 @@ class MainActivity : Activity() {
         }
         fpsDeger = f.second
         satir.addView(f.first, kutuLp(true))
+        val o = kutucuk("⏱️", "Oto kapanma", Ayarlar.otoAdi(), Renk.SARI) {
+            Ayarlar.otoDegistir(this)
+            otoDeger.text = Ayarlar.otoAdi()
+            Toast.makeText(
+                this,
+                if (Ayarlar.otoKapanmaSn == 0) "Otomatik kapanma kapalı"
+                else "Kimse izlemiyor ve uygulama ${Ayarlar.otoAdi()} açılmazsa yayın ve Wi-Fi kapanır",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        otoDeger = o.second
+        satir.addView(o.first, kutuLp(true))
         kok.addView(satir, lp(14))
 
         // --- izinler
@@ -298,7 +314,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             r.addView(
-                yazi(ikon, 20f).apply { gravity = Gravity.CENTER; background = yuvarlak(Renk.KART2, 12) },
+                yazi(ikon, 20f).apply { gravity = Gravity.CENTER; background = Tema.ikon(yog, Renk.MAVI, 12) },
                 LinearLayout.LayoutParams(dp(42), dp(42))
             )
             val metin = LinearLayout(this).apply {
@@ -343,7 +359,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             r.addView(
-                yazi(ikon, 20f).apply { gravity = Gravity.CENTER; background = yuvarlak(Renk.KART2, 12) },
+                yazi(ikon, 20f).apply { gravity = Gravity.CENTER; background = Tema.ikon(yog, Renk.MAVI, 12) },
                 LinearLayout.LayoutParams(dp(42), dp(42))
             )
             r.addView(
@@ -355,7 +371,7 @@ class MainActivity : Activity() {
         kok.addView(adimlar, lp(14))
 
         return ScrollView(this).apply {
-            setBackgroundColor(Renk.ARKA)
+            background = Tema.zemin(yog)
             isFillViewport = true
             addView(kok)
         }
@@ -370,13 +386,13 @@ class MainActivity : Activity() {
         val k = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = yuvarlak(Renk.KART, 18)
+            background = Tema.kart(yog, 20)
             setPadding(dp(8), dp(14), dp(8), dp(14))
             isClickable = true
             setOnClickListener { tik() }
         }
         k.addView(
-            yazi(ikon, 22f).apply { gravity = Gravity.CENTER; background = yuvarlak(renk, 14) },
+            yazi(ikon, 22f).apply { gravity = Gravity.CENTER; background = Tema.ikon(yog, renk) },
             LinearLayout.LayoutParams(dp(46), dp(46))
         )
         k.addView(yazi(ad, 14f, kalin = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
@@ -405,13 +421,13 @@ class MainActivity : Activity() {
         val k = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = yuvarlak(Renk.KART, 22)
+            background = Tema.kart(yog, 22, Renk.PANEL2)
             setPadding(dp(14), dp(22), dp(14), dp(20))
             isClickable = true
             setOnClickListener { tik() }
         }
         k.addView(
-            yazi(ikon, 34f).apply { gravity = Gravity.CENTER; background = daire(renk); elevation = dp(6).toFloat() },
+            yazi(ikon, 34f).apply { gravity = Gravity.CENTER; background = Tema.ikon(yog, renk, 26) },
             LinearLayout.LayoutParams(dp(84), dp(84))
         )
         k.addView(yazi(ad, 18f, kalin = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(4)) })
@@ -421,7 +437,11 @@ class MainActivity : Activity() {
 
     private fun hap(metin: String, renk: Int, tik: () -> Unit) = yazi(metin, 17f, Color.WHITE, true).apply {
         gravity = Gravity.CENTER
-        background = yuvarlak(renk, 30)
+        background = when (renk) {
+            Renk.MAVI -> Tema.gecis(yog)
+            Renk.MOR -> Tema.gecis(yog, renkler = intArrayOf(Renk.MAVI_KOYU, Renk.MOR))
+            else -> Tema.ikon(yog, renk, 30)
+        }
         setOnClickListener { tik() }
     }
 
@@ -572,8 +592,8 @@ class MainActivity : Activity() {
         for ((izin, durumT, btn) in izinSatirlari) {
             val var_ = izinVar(izin)
             btn.text = if (var_) "✅ Açık" else "Aç"
-            btn.background = yuvarlak(if (var_) 0xFF14532D.toInt() else Renk.MAVI, 20)
-            durumT.setTextColor(if (var_) Renk.SOLUK else 0xFFFCA5A5.toInt())
+            btn.background = if (var_) Tema.ikon(yog, Renk.YESIL, 20) else Tema.gecis(yog, 20)
+            durumT.setTextColor(if (var_) Renk.SOLUK else Renk.KIRMIZI)
         }
     }
 
@@ -617,7 +637,7 @@ class MainActivity : Activity() {
         val dlg = Dialog(this)
         val kutu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = yuvarlak(Renk.ARKA, 26)
+            background = Tema.kart(yog, 26, Renk.ARKA)
             setPadding(dp(20), dp(22), dp(20), dp(20))
         }
         kutu.addView(yazi("Nasıl yayın yapalım?", 20f, kalin = true).apply { gravity = Gravity.CENTER })
@@ -658,6 +678,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 42) return
         if (resultCode != RESULT_OK || data == null) {
+            if (!Durum.yayinda) WifiAg.kapat()
             Toast.makeText(this, "Ekran paylaşımına izin verilmedi", Toast.LENGTH_SHORT).show()
             return
         }
@@ -702,7 +723,7 @@ class MainActivity : Activity() {
                 agTekrar.visibility = View.GONE
                 val ana = liste[0]
                 val url = Ag.url(ana.ip)
-                adresBaslik.text = "${ana.tur}  •  Tahtada Chrome'a bunu yaz"
+                adresBaslik.text = (if (WifiAg.acik) "② 🌐  " else "🌐  ") + "Tahtada Chrome'a bunu yaz  •  ${ana.tur}"
                 adresYazi.text = url
                 if (url != sonUrl) {
                     try {

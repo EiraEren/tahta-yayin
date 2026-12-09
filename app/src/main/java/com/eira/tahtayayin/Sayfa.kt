@@ -14,13 +14,13 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
 #cz canvas{position:absolute;left:0;top:0}
 #ust{position:fixed;top:16px;right:16px;display:flex;gap:10px;align-items:center;transition:opacity .4s;z-index:5}
 #ust.gizli{opacity:0;pointer-events:none}
-.b{width:60px;height:60px;border-radius:18px;border:0;background:rgba(21,31,51,.88);color:#fff;font-size:28px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.b:active{background:#3b82f6}
-#d{padding:12px 18px;border-radius:999px;background:rgba(21,31,51,.88);color:#e5e7eb;font-size:17px;display:flex;align-items:center}
+.b{width:60px;height:60px;border-radius:18px;border:1px solid #2c3577;background:rgba(20,25,71,.88);color:#fff;font-size:28px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.b:active{background:#7fa6ff}
+#d{padding:12px 18px;border-radius:999px;border:1px solid #2c3577;background:rgba(20,25,71,.88);color:#eef1ff;font-size:17px;display:flex;align-items:center}
 #d i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#eab308;margin-right:9px}
 #d.on i{background:#22c55e}
-#sy{position:fixed;left:16px;bottom:16px;padding:8px 14px;border-radius:999px;background:rgba(21,31,51,.8);color:#e5e7eb;font-size:16px;display:none;z-index:5}
-#bek{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;font-size:24px;background:#0b1220;z-index:4}
+#sy{position:fixed;left:16px;bottom:16px;padding:8px 14px;border-radius:999px;background:rgba(20,25,71,.85);color:#eef1ff;font-size:16px;display:none;z-index:5}
+#bek{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#a7b0e2;font-size:24px;background:radial-gradient(1100px 700px at 25% 15%,#141c5e,#080b26);z-index:4}
 #bek .ik{font-size:80px;margin-bottom:18px;animation:n 1.6s ease-in-out infinite}
 @keyframes n{50%{opacity:.35;transform:scale(.92)}}
 body.imlecsiz{cursor:none}
@@ -63,7 +63,7 @@ function boyutla(){
   zeminCiz();hepsiniCiz();ustKirli=true;
 }
 function zeminCiz(){
-  var x=akx;x.setTransform(1,0,0,1,0,0);x.fillStyle='#0b1220';x.fillRect(0,0,ak.width,ak.height);
+  var x=akx;x.setTransform(1,0,0,1,0,0);x.fillStyle='#080b26';x.fillRect(0,0,ak.width,ak.height);
   tr(x);x.fillStyle=ZEMIN[C.arka]||'#fff';x.fillRect(0,0,C.w,C.h);
   if(C.arka=='kareli'||C.arka=='cizgili'){
     x.strokeStyle='#dbe3ee';x.lineWidth=1.5;x.beginPath();

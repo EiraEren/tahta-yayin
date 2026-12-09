@@ -87,12 +87,14 @@ class CizimActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Durum.onPlanda.incrementAndGet()
         ui.post(yenileyici)
         alan.hepsiniCiz()
     }
 
     override fun onPause() {
         super.onPause()
+        Durum.onPlanda.decrementAndGet()
         ui.removeCallbacks(yenileyici)
     }
 
@@ -113,7 +115,7 @@ class CizimActivity : Activity() {
     }
 
     private fun ayrac(grup: LinearLayout) {
-        grup.addView(View(this).apply { setBackgroundColor(0xFF2A3956.toInt()) },
+        grup.addView(View(this).apply { setBackgroundColor(Renk.CIZGI) },
             LinearLayout.LayoutParams(dp(2), dp(32)).apply { leftMargin = dp(10); rightMargin = dp(4) })
     }
 
@@ -226,7 +228,7 @@ class CizimActivity : Activity() {
         val kutu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = yuvarlak(Renk.ARKA, 26)
+            background = Tema.kart(resources.displayMetrics.density, 26, Renk.ARKA)
             setPadding(dp(24), dp(22), dp(24), dp(22))
         }
         fun yz(t: String, sp: Float, r: Int, kalin: Boolean = false) = TextView(this).apply {
@@ -299,10 +301,10 @@ class CizimActivity : Activity() {
     private fun durumGuncelle() {
         if (Durum.yayinda) {
             durumYazi.text = "🟢 Yayında  👁 ${Durum.izleyici.get()}"
-            durumYazi.background = yuvarlak(0xFF14532D.toInt(), 14)
+            durumYazi.background = Tema.ikon(resources.displayMetrics.density, Renk.YESIL, 14)
         } else {
             durumYazi.text = "⚪ Yayın kapalı – başlat"
-            durumYazi.background = yuvarlak(0xFF7F1D1D.toInt(), 14)
+            durumYazi.background = Tema.ikon(resources.displayMetrics.density, Renk.KIRMIZI, 14)
         }
     }
 }

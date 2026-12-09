@@ -43,6 +43,28 @@ class YayinServisi : Service() {
     }
 
     private var mod = "ekran"
+    private val anaIs = Handler(Looper.getMainLooper())
+    private var bosSn = 0
+
+    /** Kimse izlemiyor ve uygulama acik degilse belli sure sonra her seyi kapatir. */
+    private val bekci = object : Runnable {
+        override fun run() {
+            val limit = Ayarlar.otoKapanmaSn
+            if (limit > 0 && Durum.izleyici.get() == 0 && Durum.onPlanda.get() == 0) bosSn += 5 else bosSn = 0
+            if (limit > 0 && bosSn >= limit) {
+                Durum.hata = "⏱ ${Ayarlar.otoAdi()} kullanılmadığı için yayın ve Wi-Fi kapatıldı"
+                stopSelf()
+                return
+            }
+            anaIs.postDelayed(this, 5000)
+        }
+    }
+
+    /** Uygulama son uygulamalardan kaydirilip kapatilinca her seyi kapat. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        stopSelf()
+    }
 
     private var projeksiyon: MediaProjection? = null
     private var projeksiyonGeriCagri: MediaProjection.Callback? = null
@@ -89,6 +111,7 @@ class YayinServisi : Service() {
                 Durum.mod = "cizim"
                 Durum.servis = this
                 Durum.yayinda = true
+                anaIs.postDelayed(bekci, 5000)
             } catch (e: Exception) {
                 Durum.hata = "Yayın başlatılamadı: ${e.message}"
                 stopSelf()
@@ -147,6 +170,7 @@ class YayinServisi : Service() {
             Durum.mod = "ekran"
             Durum.servis = this
             Durum.yayinda = true
+            anaIs.postDelayed(bekci, 5000)
         } catch (e: Exception) {
             Durum.hata = "Yayın başlatılamadı: ${e.message}"
             stopSelf()
@@ -267,6 +291,7 @@ class YayinServisi : Service() {
     }
 
     override fun onDestroy() {
+        anaIs.removeCallbacks(bekci)
         Durum.yayinda = false
         Durum.servis = null
         Durum.temizle()
