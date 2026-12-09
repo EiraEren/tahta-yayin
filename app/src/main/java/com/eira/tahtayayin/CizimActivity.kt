@@ -1,7 +1,10 @@
 package com.eira.tahtayayin
 
 import android.app.Activity
+import android.app.Dialog
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -9,7 +12,9 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -120,6 +125,7 @@ class CizimActivity : Activity() {
         }
 
         ekle(g, dugme("🏠") { finish() })
+        ekle(g, dugme("🔗") { adresGoster() })
         ayrac(g)
 
         for ((ad, ikon) in listOf("kalem" to "✏️", "fosfor" to "🖍️", "silgi" to "🧽", "lazer" to "🔴")) {
@@ -197,7 +203,12 @@ class CizimActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener {
-                if (!Durum.yayinda) YayinServisi.cizimBaslat(this@CizimActivity)
+                if (!Durum.yayinda) {
+                    YayinServisi.cizimBaslat(this@CizimActivity)
+                    ui.postDelayed({ adresGoster() }, 600)
+                } else {
+                    adresGoster()
+                }
             }
         }
         g.addView(durumYazi, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { leftMargin = dp(10) })
@@ -207,6 +218,44 @@ class CizimActivity : Activity() {
             setBackgroundColor(Renk.KART)
             addView(g, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+    }
+
+    /** Tahtaya yazilacak adresi ve QR kodu gosterir. */
+    private fun adresGoster() {
+        val dlg = Dialog(this)
+        val kutu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = yuvarlak(Renk.ARKA, 26)
+            setPadding(dp(24), dp(22), dp(24), dp(22))
+        }
+        fun yz(t: String, sp: Float, r: Int, kalin: Boolean = false) = TextView(this).apply {
+            text = t; textSize = sp; setTextColor(r); gravity = Gravity.CENTER
+            if (kalin) typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+        val liste = Ag.adresler()
+        if (!Durum.yayinda) {
+            kutu.addView(yz("Yayın kapalı", 20f, Color.WHITE))
+            kutu.addView(yz("Üstteki kırmızı düğmeye basıp yayını başlat", 14f, Renk.SOLUK))
+        } else if (liste.isEmpty()) {
+            kutu.addView(yz("Ağ bulunamadı", 20f, Color.WHITE))
+            kutu.addView(yz("Hotspot açık mı?", 14f, Renk.SOLUK))
+        } else {
+            val url = Ag.url(liste[0].ip)
+            kutu.addView(yz("Tahtada Chrome'a bunu yaz", 14f, Renk.SOLUK))
+            kutu.addView(yz(url, 24f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, dp(12)) })
+            kutu.addView(ImageView(this).apply {
+                background = yuvarlak(Color.WHITE, 16)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                setImageBitmap(Qr.olustur(url))
+            }, LinearLayout.LayoutParams(dp(240), dp(240)))
+        }
+        kutu.setOnClickListener { dlg.dismiss() }
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setContentView(kutu)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dlg.setOnDismissListener { tamEkran() }
+        dlg.show()
     }
 
     private fun aracSec(ad: String) {

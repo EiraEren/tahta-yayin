@@ -2,11 +2,13 @@ package com.eira.tahtayayin
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -17,14 +19,12 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
 
 object Renk {
     val ARKA = 0xFF0B1220.toInt()
@@ -158,17 +158,25 @@ class MainActivity : Activity() {
         durum.addView(izleyiciYazi)
         kok.addView(durum, lp(22))
 
-        // --- mod kartlari (yayin kapaliyken)
-        modKutu = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // --- yayin kapaliyken: tek buyuk baslat dugmesi
+        modKutu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         modKutu.addView(
-            modKarti("📱", "Ekranı paylaş", "Tabletteki herhangi bir uygulamayı tahtaya yansıt", Renk.MAVI) { ekranBaslat() },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            yazi("▶", 54f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = daire(Renk.MAVI)
+                elevation = dp(8).toFloat()
+                setOnClickListener { secimGoster() }
+            },
+            LinearLayout.LayoutParams(dp(170), dp(170))
         )
-        modKutu.addView(
-            modKarti("✏️", "Tahta modu", "Dahili çizim tahtası, gecikmesiz ve kayıpsız", Renk.MOR) { cizimBaslat() },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
-        )
-        kok.addView(modKutu, lp(22))
+        modKutu.addView(yazi("Yayını başlat", 18f, kalin = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        })
+        kok.addView(modKutu, lp(28))
 
         // --- yayin acikken
         calisKutu = LinearLayout(this).apply {
@@ -179,7 +187,7 @@ class MainActivity : Activity() {
             hap("■  Yayını durdur", Renk.KIRMIZI) { durdur() },
             LinearLayout.LayoutParams(0, dp(60), 1f)
         )
-        cizimeDon = hap("✏️  Çizime dön", Renk.MOR) { startActivity(Intent(this, CizimActivity::class.java)) }
+        cizimeDon = hap("✏️  Tahtaya geç", Renk.MOR) { startActivity(Intent(this, CizimActivity::class.java)) }
         calisKutu.addView(cizimeDon, LinearLayout.LayoutParams(0, dp(60), 1f).apply { leftMargin = dp(12) })
         kok.addView(calisKutu, lp(22))
 
@@ -327,9 +335,42 @@ class MainActivity : Activity() {
         ui.postDelayed({ yenile() }, 300)
     }
 
+    /** Yayini baslatir ama tahtaya girmez: once adres/QR gorunsun. */
     private fun cizimBaslat() {
         if (!Durum.yayinda) YayinServisi.cizimBaslat(this)
-        startActivity(Intent(this, CizimActivity::class.java))
+        ui.postDelayed({ yenile() }, 400)
+    }
+
+    private fun secimGoster() {
+        val dlg = Dialog(this)
+        val kutu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = yuvarlak(Renk.ARKA, 26)
+            setPadding(dp(20), dp(22), dp(20), dp(20))
+        }
+        kutu.addView(yazi("Nasıl yayın yapalım?", 20f, kalin = true).apply { gravity = Gravity.CENTER })
+        val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        satir.addView(
+            modKarti("✏️", "Tahtadan çiz", "Uygulamanın kendi çizim tahtası, gecikmesiz", Renk.MOR) {
+                dlg.dismiss(); cizimBaslat()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        satir.addView(
+            modKarti("📱", "Ekranı paylaş", "Tabletteki herhangi bir uygulamayı yansıt", Renk.MAVI) {
+                dlg.dismiss(); ekranBaslat()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
+        )
+        kutu.addView(satir, lp(18))
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setContentView(kutu)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dlg.window?.setLayout(
+            (minOf(resources.displayMetrics.widthPixels, dp(560)) * 0.94f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dlg.show()
     }
 
     private fun ekranBaslat() {
@@ -354,17 +395,6 @@ class MainActivity : Activity() {
                 .putExtra("veri", data)
         )
         ui.postDelayed({ yenile() }, 600)
-    }
-
-    private fun qrOlustur(metin: String): Bitmap {
-        val m = QRCodeWriter().encode(
-            metin, BarcodeFormat.QR_CODE, 600, 600, mapOf(EncodeHintType.MARGIN to 1)
-        )
-        val w = m.width
-        val hh = m.height
-        val px = IntArray(w * hh)
-        for (y in 0 until hh) for (x in 0 until w) px[y * w + x] = if (m.get(x, y)) Renk.ARKA else Color.WHITE
-        return Bitmap.createBitmap(px, w, hh, Bitmap.Config.ARGB_8888)
     }
 
     private fun yenile() {
@@ -396,7 +426,7 @@ class MainActivity : Activity() {
                 adresYazi.text = url
                 if (url != sonUrl) {
                     try {
-                        qr.setImageBitmap(qrOlustur(url))
+                        qr.setImageBitmap(Qr.olustur(url))
                     } catch (_: Exception) {
                     }
                     sonUrl = url
