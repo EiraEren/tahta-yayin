@@ -1,0 +1,139 @@
+package com.eira.tahtayayin
+
+import android.content.Context
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Uygulamanin ortak durumu: servis, sunucu ve ekran buradan haberlesir. */
+object Durum {
+    @Volatile var yayinda = false
+    @Volatile var port = 8080
+    @Volatile var kalite = 70
+    @Volatile var maxKenar = 1280
+    @Volatile var fps = 20
+    @Volatile var kareBoyut = ""
+    @Volatile var hata: String? = null
+    @Volatile var servis: YayinServisi? = null
+    val izleyici = AtomicInteger(0)
+
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val kilit = java.lang.Object()
+    private var kare: ByteArray? = null
+    private var surum = 0L
+
+    fun kareKoy(veri: ByteArray) {
+        synchronized(kilit) {
+            kare = veri
+            surum++
+            kilit.notifyAll()
+        }
+    }
+
+    /** sonSurum'den yeni bir kare gelene kadar bekler. Zaman asiminda null doner. */
+    fun kareBekle(sonSurum: Long, zamanAsimiMs: Long): Pair<Long, ByteArray>? {
+        synchronized(kilit) {
+            val bitis = System.currentTimeMillis() + zamanAsimiMs
+            while (kare == null || surum == sonSurum) {
+                val kalan = bitis - System.currentTimeMillis()
+                if (kalan <= 0) return null
+                kilit.wait(kalan)
+            }
+            return Pair(surum, kare!!)
+        }
+    }
+
+    fun sonKare(): ByteArray? = synchronized(kilit) { kare }
+
+    fun temizle() {
+        synchronized(kilit) {
+            kare = null
+            surum++
+            kilit.notifyAll()
+        }
+    }
+}
+
+object Ayarlar {
+    private val kaliteler = listOf(
+        Triple("Düşük", 960, 55),
+        Triple("Orta", 1280, 70),
+        Triple("Yüksek", 1920, 85)
+    )
+    private val fpsler = listOf(10, 20, 30)
+    private var kaliteNo = 1
+
+    fun yukle(c: Context) {
+        val p = c.getSharedPreferences("ayar", Context.MODE_PRIVATE)
+        kaliteNo = p.getInt("kalite", 1).coerceIn(0, kaliteler.size - 1)
+        uygula()
+        Durum.fps = p.getInt("fps", 20)
+    }
+
+    private fun uygula() {
+        val k = kaliteler[kaliteNo]
+        Durum.maxKenar = k.second
+        Durum.kalite = k.third
+    }
+
+    fun kaliteAdi(): String = kaliteler[kaliteNo].first
+
+    fun kaliteDegistir(c: Context) {
+        kaliteNo = (kaliteNo + 1) % kaliteler.size
+        uygula()
+        kaydet(c)
+    }
+
+    fun fpsDegistir(c: Context) {
+        Durum.fps = fpsler[(fpsler.indexOf(Durum.fps) + 1) % fpsler.size]
+        kaydet(c)
+    }
+
+    private fun kaydet(c: Context) {
+        c.getSharedPreferences("ayar", Context.MODE_PRIVATE).edit()
+            .putInt("kalite", kaliteNo)
+            .putInt("fps", Durum.fps)
+            .apply()
+    }
+}
+
+object Ag {
+    data class Adres(val arayuz: String, val ip: String, val tur: String)
+
+    private fun oncelik(ad: String): Int = when {
+        ad.startsWith("ap") || ad.startsWith("swlan") || ad.contains("softap") -> 0
+        ad.startsWith("wlan") -> 1
+        ad.startsWith("eth") -> 2
+        else -> 5
+    }
+
+    private fun tur(ad: String): String = when {
+        ad.startsWith("ap") || ad.startsWith("swlan") || ad.contains("softap") -> "Hotspot"
+        ad.startsWith("wlan") -> "Wi-Fi"
+        ad.startsWith("eth") -> "Kablo"
+        else -> ad
+    }
+
+    private val atla = listOf("rmnet", "ccmni", "dummy", "tun", "lo", "p2p", "rev_rmnet", "v4-")
+
+    fun adresler(): List<Adres> {
+        val sonuc = ArrayList<Adres>()
+        try {
+            val arayuzler = NetworkInterface.getNetworkInterfaces() ?: return sonuc
+            for (ni in arayuzler.toList()) {
+                if (!ni.isUp || ni.isLoopback) continue
+                val ad = ni.name ?: continue
+                if (atla.any { ad.startsWith(it) }) continue
+                for (a in ni.inetAddresses.toList()) {
+                    if (a is Inet4Address && !a.isLoopbackAddress) {
+                        sonuc.add(Adres(ad, a.hostAddress ?: continue, tur(ad)))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return sonuc.sortedBy { oncelik(it.arayuz) }
+    }
+
+    fun url(ip: String): String = if (Durum.port == 80) "http://$ip" else "http://$ip:${Durum.port}"
+}
