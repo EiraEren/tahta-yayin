@@ -52,8 +52,9 @@ class MainActivity : Activity() {
     private lateinit var nokta: View
     private lateinit var durumYazi: TextView
     private lateinit var izleyiciYazi: TextView
-    private lateinit var buton: TextView
-    private lateinit var butonAlt: TextView
+    private lateinit var modKutu: LinearLayout
+    private lateinit var calisKutu: LinearLayout
+    private lateinit var cizimeDon: TextView
     private lateinit var adresBaslik: TextView
     private lateinit var adresYazi: TextView
     private lateinit var qr: ImageView
@@ -157,24 +158,30 @@ class MainActivity : Activity() {
         durum.addView(izleyiciYazi)
         kok.addView(durum, lp(22))
 
-        // --- buyuk buton
-        val butonKutu = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+        // --- mod kartlari (yayin kapaliyken)
+        modKutu = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        modKutu.addView(
+            modKarti("📱", "Ekranı paylaş", "Tabletteki herhangi bir uygulamayı tahtaya yansıt", Renk.MAVI) { ekranBaslat() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        modKutu.addView(
+            modKarti("✏️", "Tahta modu", "Dahili çizim tahtası, gecikmesiz ve kayıpsız", Renk.MOR) { cizimBaslat() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
+        )
+        kok.addView(modKutu, lp(22))
+
+        // --- yayin acikken
+        calisKutu = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
         }
-        buton = yazi("▶", 54f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            background = daire(Renk.MAVI)
-            elevation = dp(8).toFloat()
-            setOnClickListener { butonaBasildi() }
-        }
-        butonKutu.addView(buton, LinearLayout.LayoutParams(dp(170), dp(170)))
-        butonAlt = yazi("Yayını başlat", 18f, kalin = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, 0)
-        }
-        butonKutu.addView(butonAlt)
-        kok.addView(butonKutu, lp(28))
+        calisKutu.addView(
+            hap("■  Yayını durdur", Renk.KIRMIZI) { durdur() },
+            LinearLayout.LayoutParams(0, dp(60), 1f)
+        )
+        cizimeDon = hap("✏️  Çizime dön", Renk.MOR) { startActivity(Intent(this, CizimActivity::class.java)) }
+        calisKutu.addView(cizimeDon, LinearLayout.LayoutParams(0, dp(60), 1f).apply { leftMargin = dp(12) })
+        kok.addView(calisKutu, lp(22))
 
         // --- adres karti
         val adres = kart().apply { gravity = Gravity.CENTER_HORIZONTAL }
@@ -224,7 +231,7 @@ class MainActivity : Activity() {
         val liste = listOf(
             "📶" to "Tabletten hotspot'u aç (internet gerekmez)",
             "🖥️" to "Akıllı tahtayı bu Wi-Fi'ye bağla",
-            "▶️" to "Burada Yayını başlat'a bas",
+            "▶️" to "Burada bir mod seç: Ekranı paylaş ya da Tahta modu",
             "🌐" to "Tahtada Chrome'u aç, yukarıdaki adresi yaz"
         )
         for ((ikon, metin) in liste) {
@@ -291,12 +298,41 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Hotspot'u ayarlardan açabilirsin", Toast.LENGTH_SHORT).show()
     }
 
-    private fun butonaBasildi() {
-        if (Durum.yayinda) {
-            stopService(Intent(this, YayinServisi::class.java))
-            ui.postDelayed({ yenile() }, 300)
-            return
+    private fun modKarti(ikon: String, ad: String, aciklama: String, renk: Int, tik: () -> Unit): View {
+        val k = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = yuvarlak(Renk.KART, 22)
+            setPadding(dp(14), dp(22), dp(14), dp(20))
+            isClickable = true
+            setOnClickListener { tik() }
         }
+        k.addView(
+            yazi(ikon, 34f).apply { gravity = Gravity.CENTER; background = daire(renk); elevation = dp(6).toFloat() },
+            LinearLayout.LayoutParams(dp(84), dp(84))
+        )
+        k.addView(yazi(ad, 18f, kalin = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(4)) })
+        k.addView(yazi(aciklama, 13f, Renk.SOLUK).apply { gravity = Gravity.CENTER })
+        return k
+    }
+
+    private fun hap(metin: String, renk: Int, tik: () -> Unit) = yazi(metin, 17f, Color.WHITE, true).apply {
+        gravity = Gravity.CENTER
+        background = yuvarlak(renk, 30)
+        setOnClickListener { tik() }
+    }
+
+    private fun durdur() {
+        stopService(Intent(this, YayinServisi::class.java))
+        ui.postDelayed({ yenile() }, 300)
+    }
+
+    private fun cizimBaslat() {
+        if (!Durum.yayinda) YayinServisi.cizimBaslat(this)
+        startActivity(Intent(this, CizimActivity::class.java))
+    }
+
+    private fun ekranBaslat() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         try {
             startActivityForResult(mpm.createScreenCaptureIntent(), 42)
@@ -334,11 +370,16 @@ class MainActivity : Activity() {
     private fun yenile() {
         val acik = Durum.yayinda
         nokta.background = daire(if (acik) Renk.YESIL else Renk.SOLUK)
-        durumYazi.text = if (acik) "Yayında  •  ${Durum.kareBoyut}" else "Yayın kapalı"
+        val cizimde = acik && Durum.mod == "cizim"
+        durumYazi.text = when {
+            !acik -> "Yayın kapalı"
+            cizimde -> "Yayında  •  Tahta modu"
+            else -> "Yayında  •  Ekran ${Durum.kareBoyut}"
+        }
         izleyiciYazi.text = "👁 ${Durum.izleyici.get()}"
-        buton.text = if (acik) "■" else "▶"
-        buton.background = daire(if (acik) Renk.KIRMIZI else Renk.MAVI)
-        butonAlt.text = if (acik) "Yayını durdur" else "Yayını başlat"
+        modKutu.visibility = if (acik) View.GONE else View.VISIBLE
+        calisKutu.visibility = if (acik) View.VISIBLE else View.GONE
+        cizimeDon.visibility = if (cizimde) View.VISIBLE else View.GONE
 
         if (acik) {
             val liste = Ag.adresler()
@@ -368,7 +409,7 @@ class MainActivity : Activity() {
                 }
             }
         } else {
-            adresBaslik.text = "Yayını başlatınca tahtaya yazacağın adres ve QR kod burada çıkacak"
+            adresBaslik.text = "Bir mod seçince tahtaya yazacağın adres ve QR kod burada çıkacak"
             adresYazi.text = "📺"
             qr.visibility = View.GONE
             digerYazi.text = ""

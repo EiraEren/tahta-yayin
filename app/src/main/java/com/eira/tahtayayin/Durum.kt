@@ -11,7 +11,8 @@ object Durum {
     @Volatile var port = 8080
     @Volatile var kalite = 70
     @Volatile var maxKenar = 1280
-    @Volatile var fps = 20
+    @Volatile var fps = 30
+    @Volatile var mod = "ekran"
     @Volatile var kareBoyut = ""
     @Volatile var hata: String? = null
     @Volatile var servis: YayinServisi? = null
@@ -60,14 +61,14 @@ object Ayarlar {
         Triple("Orta", 1280, 70),
         Triple("Yüksek", 1920, 85)
     )
-    private val fpsler = listOf(10, 20, 30)
+    private val fpsler = listOf(15, 30, 45, 60)
     private var kaliteNo = 1
 
     fun yukle(c: Context) {
         val p = c.getSharedPreferences("ayar", Context.MODE_PRIVATE)
         kaliteNo = p.getInt("kalite", 1).coerceIn(0, kaliteler.size - 1)
         uygula()
-        Durum.fps = p.getInt("fps", 20)
+        Durum.fps = p.getInt("fps", 30).let { if (it in fpsler) it else 30 }
     }
 
     private fun uygula() {

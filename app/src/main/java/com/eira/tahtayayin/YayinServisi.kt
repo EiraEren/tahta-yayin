@@ -33,7 +33,16 @@ class YayinServisi : Service() {
     companion object {
         const val DURDUR = "com.eira.tahtayayin.DURDUR"
         private const val KANAL = "yayin"
+
+        /** Tahta modu: ekran yakalama yok, sadece sunucu ve canli cizim. */
+        fun cizimBaslat(ctx: android.content.Context) {
+            ctx.startForegroundService(
+                Intent(ctx, YayinServisi::class.java).putExtra("mod", "cizim")
+            )
+        }
     }
+
+    private var mod = "ekran"
 
     private var projeksiyon: MediaProjection? = null
     private var projeksiyonGeriCagri: MediaProjection.Callback? = null
@@ -64,10 +73,28 @@ class YayinServisi : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (projeksiyon != null) return START_NOT_STICKY
+        if (sunucu != null) return START_NOT_STICKY
+        mod = intent?.getStringExtra("mod") ?: "ekran"
 
         kanalOlustur()
         val bildirim = bildirimOlustur()
+        if (mod == "cizim") {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, bildirim, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(1, bildirim)
+            }
+            try {
+                sunucu = Sunucu().also { it.baslat() }
+                Durum.mod = "cizim"
+                Durum.servis = this
+                Durum.yayinda = true
+            } catch (e: Exception) {
+                Durum.hata = "Yayın başlatılamadı: ${e.message}"
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, bildirim, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
@@ -117,6 +144,7 @@ class YayinServisi : Service() {
             )
 
             sunucu = Sunucu().also { it.baslat() }
+            Durum.mod = "ekran"
             Durum.servis = this
             Durum.yayinda = true
         } catch (e: Exception) {
@@ -263,8 +291,9 @@ class YayinServisi : Service() {
     }
 
     private fun bildirimOlustur(): Notification {
+        val hedef = if (mod == "cizim") CizimActivity::class.java else MainActivity::class.java
         val ac = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, Intent(this, hedef),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val dur = PendingIntent.getService(
@@ -274,7 +303,7 @@ class YayinServisi : Service() {
         return Notification.Builder(this, KANAL)
             .setSmallIcon(R.drawable.ic_bildirim)
             .setContentTitle("Tahta Yayın açık")
-            .setContentText("Ekranın tahtaya yansıtılıyor")
+            .setContentText(if (mod == "cizim") "Tahta modu: çizimin tahtaya gidiyor" else "Ekranın tahtaya yansıtılıyor")
             .setOngoing(true)
             .setContentIntent(ac)
             .addAction(

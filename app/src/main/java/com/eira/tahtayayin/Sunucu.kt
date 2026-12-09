@@ -10,6 +10,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Tabletin icinde calisan kucuk web sunucusu. Internet gerekmez. */
@@ -70,6 +71,7 @@ class Sunucu {
                 when (yol) {
                     "/", "/index.html" -> yanit(cikis, "200 OK", "text/html; charset=utf-8", Sayfa.HTML.toByteArray())
                     "/stream" -> akis(cikis)
+                    "/olay" -> olaylar(cikis)
                     "/kare.jpg" -> {
                         val k = Durum.sonKare()
                         if (k != null) yanit(cikis, "200 OK", "image/jpeg", k)
@@ -77,7 +79,7 @@ class Sunucu {
                     }
                     "/durum" -> yanit(
                         cikis, "200 OK", "application/json",
-                        "{\"yayinda\":${Durum.yayinda},\"izleyici\":${Durum.izleyici.get()}}".toByteArray()
+                        "{\"uygulama\":\"tahtayayin\",\"yayinda\":${Durum.yayinda},\"mod\":\"${Durum.mod}\",\"izleyici\":${Durum.izleyici.get()}}".toByteArray()
                     )
                     "/favicon.ico" -> yanit(cikis, "204 No Content", "text/plain", ByteArray(0))
                     else -> yanit(cikis, "404 Not Found", "text/plain", "Bulunamadi".toByteArray())
@@ -94,6 +96,40 @@ class Sunucu {
         )
         o.write(govde)
         o.flush()
+    }
+
+    /** Tahta modu: cizim olaylarini canli (Server-Sent Events) gonderir. */
+    private fun olaylar(o: OutputStream) {
+        val q = Cizim.abone()
+        Durum.izleyici.incrementAndGet()
+        try {
+            o.write(
+                ("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n" +
+                    "Cache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\n" +
+                    "Connection: keep-alive\r\n\r\nretry: 1000\n\n").toByteArray()
+            )
+            o.flush()
+            while (Durum.yayinda) {
+                val ilk = q.poll(10, TimeUnit.SECONDS)
+                if (ilk == null) {
+                    o.write(": ping\n\n".toByteArray())
+                    o.flush()
+                    continue
+                }
+                val sb = StringBuilder(256)
+                sb.append("data: ").append(ilk).append("\n\n")
+                while (true) {
+                    val sonraki = q.poll() ?: break
+                    sb.append("data: ").append(sonraki).append("\n\n")
+                }
+                o.write(sb.toString().toByteArray(Charsets.UTF_8))
+                o.flush()
+            }
+        } catch (_: Exception) {
+        } finally {
+            Cizim.ayril(q)
+            Durum.izleyici.decrementAndGet()
+        }
     }
 
     /** MJPEG akisi: her yeni kare ayri bir JPEG olarak gonderilir. */
