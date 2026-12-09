@@ -32,6 +32,8 @@ class YayinServisi : Service() {
 
     companion object {
         const val DURDUR = "com.eira.tahtayayin.DURDUR"
+        const val DONDUR = "com.eira.tahtayayin.DONDUR"
+        const val KARART = "com.eira.tahtayayin.KARART"
         private const val KANAL = "yayin"
 
         /** Tahta modu: ekran yakalama yok, sadece sunucu ve canli cizim. */
@@ -91,9 +93,19 @@ class YayinServisi : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == DURDUR) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            DURDUR -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            DONDUR -> {
+                Durum.perdeDegistir("dondur")
+                return START_NOT_STICKY
+            }
+            KARART -> {
+                Durum.perdeDegistir("karart")
+                return START_NOT_STICKY
+            }
         }
         if (sunucu != null) return START_NOT_STICKY
         mod = intent?.getStringExtra("mod") ?: "ekran"
@@ -108,7 +120,9 @@ class YayinServisi : Service() {
             }
             try {
                 sunucu = Sunucu().also { it.baslat() }
-                Durum.mod = "cizim"
+                Durum.mod = if (Durum.kameraAcik) "kamera" else "cizim"
+                Durum.anaMod = "cizim"
+                Durum.perde = "yok"
                 Durum.servis = this
                 Durum.yayinda = true
                 anaIs.postDelayed(bekci, 5000)
@@ -168,6 +182,8 @@ class YayinServisi : Service() {
 
             sunucu = Sunucu().also { it.baslat() }
             Durum.mod = "ekran"
+            Durum.anaMod = "ekran"
+            Durum.perde = "yok"
             Durum.servis = this
             Durum.yayinda = true
             anaIs.postDelayed(bekci, 5000)
@@ -292,6 +308,8 @@ class YayinServisi : Service() {
 
     override fun onDestroy() {
         anaIs.removeCallbacks(bekci)
+        Durum.perde = "yok"
+        Durum.sayacIptal()
         Durum.yayinda = false
         Durum.servis = null
         Durum.temizle()
@@ -316,27 +334,42 @@ class YayinServisi : Service() {
         )
     }
 
+    fun bildirimGuncelle() {
+        try {
+            getSystemService(NotificationManager::class.java).notify(1, bildirimOlustur())
+        } catch (_: Exception) {
+        }
+    }
+
     private fun bildirimOlustur(): Notification {
         val hedef = if (mod == "cizim") CizimActivity::class.java else MainActivity::class.java
         val ac = PendingIntent.getActivity(
             this, 0, Intent(this, hedef),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val dur = PendingIntent.getService(
-            this, 1, Intent(this, YayinServisi::class.java).setAction(DURDUR),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        fun eylem(no: Int, ad: String, islem: String) = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_bildirim), ad,
+            PendingIntent.getService(
+                this, no, Intent(this, YayinServisi::class.java).setAction(islem),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        ).build()
+        val metin = when (Durum.perde) {
+            "dondur" -> "⏸️ Tahtadaki görüntü donduruldu"
+            "karart" -> "⬛ Tahta karartıldı"
+            else -> if (mod == "cizim") "Tahta modu: çizimin tahtaya gidiyor" else "Ekranın tahtaya yansıtılıyor"
+        }
         return Notification.Builder(this, KANAL)
             .setSmallIcon(R.drawable.ic_bildirim)
             .setContentTitle("Tahta Yayın açık")
-            .setContentText(if (mod == "cizim") "Tahta modu: çizimin tahtaya gidiyor" else "Ekranın tahtaya yansıtılıyor")
+            .setContentText(metin)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(ac)
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, R.drawable.ic_bildirim), "Durdur", dur
-                ).build()
-            )
+            .addAction(eylem(2, if (Durum.perde == "dondur") "▶️ Devam" else "⏸️ Dondur", DONDUR))
+            .addAction(eylem(3, if (Durum.perde == "karart") "▶️ Göster" else "⬛ Karart", KARART))
+            .addAction(eylem(1, "■ Durdur", DURDUR))
             .build()
     }
+
 }

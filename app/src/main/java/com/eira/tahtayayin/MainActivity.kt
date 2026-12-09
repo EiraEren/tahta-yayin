@@ -43,6 +43,10 @@ class MainActivity : Activity() {
     private lateinit var modKutu: LinearLayout
     private lateinit var calisKutu: LinearLayout
     private lateinit var cizimeDon: TextView
+    private lateinit var kontrolSatiri: LinearLayout
+    private lateinit var dondurHap: TextView
+    private lateinit var karartHap: TextView
+    private lateinit var sayacHap: TextView
     private lateinit var adresBaslik: TextView
     private lateinit var adresYazi: TextView
     private lateinit var qr: ImageView
@@ -95,6 +99,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ayarlar.yukle(this)
+        Kayit.baslat(this)
         window.statusBarColor = Renk.ARKA
         window.navigationBarColor = Renk.ARKA
         setContentView(arayuz())
@@ -211,6 +216,21 @@ class MainActivity : Activity() {
         cizimeDon = hap("✏️  Tahtaya geç", Renk.MAVI) { startActivity(Intent(this, CizimActivity::class.java)) }
         calisKutu.addView(cizimeDon, LinearLayout.LayoutParams(0, dp(60), 1f).apply { leftMargin = dp(12) })
         kok.addView(calisKutu, lp(22))
+
+        // --- yayin acikken: dondur / karart / sayac / PDF
+        kontrolSatiri = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
+        }
+        dondurHap = hap("⏸️ Dondur", Renk.SARI) { Durum.perdeDegistir("dondur"); yenile() }
+        karartHap = hap("⬛ Karart", Renk.SOLUK) { Durum.perdeDegistir("karart"); yenile() }
+        sayacHap = hap("⏲️ Sayaç", Renk.SARI) { Ortak.sayacPenceresi(this) }
+        val pdfHap = hap("💾 PDF", Renk.YESIL) { Ortak.pdfPaylas(this) }
+        listOf(dondurHap, karartHap, sayacHap, pdfHap).forEachIndexed { i, v ->
+            v.textSize = 15f
+            kontrolSatiri.addView(v, LinearLayout.LayoutParams(0, dp(50), 1f).apply { if (i > 0) leftMargin = dp(10) })
+        }
+        kok.addView(kontrolSatiri, lp(12))
 
         // --- adres karti
         val adres = kart().apply { gravity = Gravity.CENTER_HORIZONTAL }
@@ -351,7 +371,9 @@ class MainActivity : Activity() {
             "📡" to "Uygulama kendi Wi-Fi'ını kurar (SIM ve internet gerekmez)",
             "🖥️" to "Tahtayı ${WifiAg.AD} ağına bağla, şifre: ${WifiAg.SIFRE}",
             "▶️" to "Burada bir mod seç: Ekranı paylaş ya da Tahta modu",
-            "🌐" to "Tahtada Chrome'u aç, yukarıdaki adresi yaz"
+            "🌐" to "Tahtada Chrome'u aç, yukarıdaki adresi yaz",
+            "✌️" to "Tahta modunda iki parmakla yakınlaştır ve kaydır",
+            "👥" to "Öğrenciler aynı Wi-Fi'den telefonla izleyebilir, 📥 ile notları indirebilir"
         )
         for ((ikon, metin) in liste) {
             val r = LinearLayout(this).apply {
@@ -433,6 +455,10 @@ class MainActivity : Activity() {
         k.addView(yazi(ad, 18f, kalin = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(4)) })
         k.addView(yazi(aciklama, 13f, Renk.SOLUK).apply { gravity = Gravity.CENTER })
         return k
+    }
+
+    private fun pdfGoster(goster: Boolean) {
+        if (kontrolSatiri.childCount > 3) kontrolSatiri.getChildAt(3).visibility = if (goster) View.VISIBLE else View.GONE
     }
 
     private fun hap(metin: String, renk: Int, tik: () -> Unit) = yazi(metin, 17f, Color.WHITE, true).apply {
@@ -654,12 +680,18 @@ class MainActivity : Activity() {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
         )
+        satir.addView(
+            modKarti("📷", "Belge kamerası", "Kitabı, defteri, deneyi kamerayla tahtaya yansıt", Renk.TURKUAZ) {
+                dlg.dismiss(); agHazirla { cizimBaslat(); startActivity(Intent(this, KameraActivity::class.java)) }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
+        )
         kutu.addView(satir, lp(18))
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setContentView(kutu)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dlg.window?.setLayout(
-            (minOf(resources.displayMetrics.widthPixels, dp(560)) * 0.94f).toInt(),
+            (minOf(resources.displayMetrics.widthPixels, dp(760)) * 0.94f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dlg.show()
@@ -693,12 +725,20 @@ class MainActivity : Activity() {
     private fun yenile() {
         val acik = Durum.yayinda
         nokta.background = daire(if (acik) Renk.YESIL else Renk.SOLUK)
-        val cizimde = acik && Durum.mod == "cizim"
+        val cizimde = acik && Durum.anaMod == "cizim"
         durumYazi.text = when {
             !acik -> "Yayın kapalı"
+            Durum.perde == "dondur" -> "⏸️ Tahta donduruldu"
+            Durum.perde == "karart" -> "⬛ Tahta karartıldı"
+            Durum.mod == "kamera" -> "Yayında  •  📷 Belge kamerası"
             cizimde -> "Yayında  •  Tahta modu"
             else -> "Yayında  •  Ekran ${Durum.kareBoyut}"
-        }
+        } + (Ortak.sayacMetni()?.let { "   $it" } ?: "")
+        kontrolSatiri.visibility = if (acik) View.VISIBLE else View.GONE
+        dondurHap.text = if (Durum.perde == "dondur") "▶️ Devam" else "⏸️ Dondur"
+        karartHap.text = if (Durum.perde == "karart") "▶️ Göster" else "⬛ Karart"
+        sayacHap.text = Ortak.sayacMetni() ?: "⏲️ Sayaç"
+        pdfGoster(cizimde)
         izleyiciYazi.text = "👁 ${Durum.izleyici.get()}"
         modKutu.visibility = if (acik) View.GONE else View.VISIBLE
         calisKutu.visibility = if (acik) View.VISIBLE else View.GONE

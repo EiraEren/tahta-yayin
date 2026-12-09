@@ -79,20 +79,32 @@ class Sunucu {
                     }
                     "/durum" -> yanit(
                         cikis, "200 OK", "application/json",
-                        "{\"uygulama\":\"tahtayayin\",\"yayinda\":${Durum.yayinda},\"mod\":\"${Durum.mod}\",\"izleyici\":${Durum.izleyici.get()}}".toByteArray()
+                        "{\"uygulama\":\"tahtayayin\",\"yayinda\":${Durum.yayinda},\"mod\":\"${Durum.mod}\",\"perde\":\"${Durum.perde}\",\"izleyici\":${Durum.izleyici.get()}}".toByteArray()
                     )
                     "/favicon.ico" -> yanit(cikis, "204 No Content", "text/plain", ByteArray(0))
-                    else -> yanit(cikis, "404 Not Found", "text/plain", "Bulunamadi".toByteArray())
+                    "/ders.pdf" -> {
+                        val pdf = try { PdfCikti.olustur() } catch (_: Throwable) { null }
+                        if (pdf != null) yanit(
+                            cikis, "200 OK", "application/pdf", pdf,
+                            "Content-Disposition: attachment; filename=\"ders.pdf\"\r\n"
+                        ) else yanit(cikis, "500 Internal Server Error", "text/plain", "PDF olusturulamadi".toByteArray())
+                    }
+                    else -> {
+                        val r = if (yol.startsWith("/resim/")) yol.removePrefix("/resim/").toIntOrNull()?.let { Cizim.resimBul(it) } else null
+                        if (r != null) yanit(cikis, "200 OK", "image/jpeg", r.jpeg, "Cache-Control: max-age=86400\r\n")
+                        else yanit(cikis, "404 Not Found", "text/plain", "Bulunamadi".toByteArray())
+                    }
                 }
             }
         } catch (_: Exception) {
         }
     }
 
-    private fun yanit(o: OutputStream, kod: String, tur: String, govde: ByteArray) {
+    private fun yanit(o: OutputStream, kod: String, tur: String, govde: ByteArray, ekBaslik: String = "") {
+        val onbellek = if (ekBaslik.contains("Cache-Control")) "" else "Cache-Control: no-store\r\n"
         o.write(
-            ("HTTP/1.1 $kod\r\nContent-Type: $tur\r\nContent-Length: ${govde.size}\r\n" +
-                "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").toByteArray()
+            ("HTTP/1.1 $kod\r\nContent-Type: $tur\r\nContent-Length: ${govde.size}\r\n" + onbellek + ekBaslik +
+                "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").toByteArray()
         )
         o.write(govde)
         o.flush()
@@ -134,7 +146,6 @@ class Sunucu {
 
     /** MJPEG akisi: her yeni kare ayri bir JPEG olarak gonderilir. */
     private fun akis(o: OutputStream) {
-        Durum.izleyici.incrementAndGet()
         try {
             o.write(
                 ("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=kare\r\n" +
@@ -143,7 +154,23 @@ class Sunucu {
             )
             o.flush()
             var son = -1L
+            var donukGonderildi = 0L
             while (Durum.yayinda) {
+                if (Durum.perde == "dondur") {
+                    // donmus goruntu: yeni kare gonderme, ara ara ayni kareyi tekrarla
+                    val dk = Durum.donukKare
+                    val simdi = System.currentTimeMillis()
+                    if (dk != null && simdi - donukGonderildi > 1500) {
+                        o.write("Content-Type: image/jpeg\r\nContent-Length: ${dk.size}\r\n\r\n".toByteArray())
+                        o.write(dk)
+                        o.write("\r\n--kare\r\n".toByteArray())
+                        o.flush()
+                        donukGonderildi = simdi
+                    }
+                    Thread.sleep(200)
+                    continue
+                }
+                donukGonderildi = 0L
                 val r = Durum.kareBekle(son, 1500)
                 val veri: ByteArray
                 if (r != null) {
@@ -160,8 +187,6 @@ class Sunucu {
                 o.flush()
             }
         } catch (_: Exception) {
-        } finally {
-            Durum.izleyici.decrementAndGet()
         }
     }
 }

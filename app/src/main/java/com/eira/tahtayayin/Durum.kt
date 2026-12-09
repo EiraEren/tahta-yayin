@@ -17,6 +17,45 @@ object Durum {
     @Volatile var hata: String? = null
     @Volatile var servis: YayinServisi? = null
     val izleyici = AtomicInteger(0)
+    /** Perde: "yok" | "dondur" | "karart" */
+    @Volatile var perde = "yok"
+    @Volatile var donukKare: ByteArray? = null
+    @Volatile var sayacBitis = 0L
+    @Volatile var sayacToplamSn = 0
+    /** Yayin baslarken secilen mod (kamera kapaninca buna donulur). */
+    @Volatile var anaMod = "ekran"
+    @Volatile var kameraAcik = false
+
+    fun sayacKalanMs(): Long =
+        if (sayacToplamSn == 0) 0L else maxOf(0L, sayacBitis - android.os.SystemClock.elapsedRealtime())
+
+    fun perdeAyarla(v: String) {
+        if (v == "dondur") donukKare = sonKare()
+        perde = v
+        Cizim.perdeGonder()
+        if (v == "yok") Cizim.durumGonder()
+        servis?.bildirimGuncelle()
+    }
+
+    fun perdeDegistir(v: String) = perdeAyarla(if (perde == v) "yok" else v)
+
+    fun sayacBaslat(sn: Int) {
+        sayacToplamSn = sn
+        sayacBitis = android.os.SystemClock.elapsedRealtime() + sn * 1000L
+        Cizim.sayacGonder()
+    }
+
+    fun sayacIptal() {
+        sayacToplamSn = 0
+        sayacBitis = 0
+        Cizim.sayacGonder()
+    }
+
+    fun modDegistir(m: String) {
+        mod = m
+        Cizim.modGonder()
+    }
+
     /** Uygulamanin ekranlarindan biri acik mi (sayac). */
     val onPlanda = AtomicInteger(0)
 
