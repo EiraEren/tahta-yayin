@@ -117,6 +117,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val bw = bekleyenWifi
+        if (bw != null) {
+            bekleyenWifi = null
+            if (WifiAg.radyoAcik(this)) {
+                ui.postDelayed({ bw() }, 1200)
+            } else {
+                Toast.makeText(this, "Wi-Fi anahtarı hâlâ kapalı", Toast.LENGTH_SHORT).show()
+            }
+        }
         ui.post(yenileyici)
     }
 
@@ -421,19 +430,48 @@ class MainActivity : Activity() {
             sonra()
             return
         }
-        izinliyse {
-            Toast.makeText(this, "📡 Wi-Fi ağı kuruluyor…", Toast.LENGTH_SHORT).show()
-            WifiAg.ac(this) { tamam, mesaj ->
-                if (!tamam) {
-                    Toast.makeText(this, mesaj ?: "Wi-Fi ağı kurulamadı", Toast.LENGTH_LONG).show()
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        try { startActivity(Intent(Settings.Panel.ACTION_WIFI)) } catch (_: Exception) {}
-                    }
-                    return@ac
-                }
-                sonra()
-                ui.postDelayed({ yenile() }, 1500)
+        izinliyse { wifiAnahtariHazir { agiKur(sonra) } }
+    }
+
+    private var bekleyenWifi: (() -> Unit)? = null
+
+    /** Wi-Fi'ye BAGLANMAK gerekmez; sadece anahtarin acik olmasi gerekir. */
+    private fun wifiAnahtariHazir(sonra: () -> Unit) {
+        if (WifiAg.radyoAcik(this)) {
+            sonra()
+            return
+        }
+        if (WifiAg.radyoyuAcmayiDene(this)) {
+            Toast.makeText(this, "📶 Wi-Fi anahtarı açılıyor…", Toast.LENGTH_SHORT).show()
+            ui.postDelayed({ sonra() }, 2500)
+            return
+        }
+        bekleyenWifi = sonra
+        Toast.makeText(
+            this,
+            "📶 Sadece Wi-Fi anahtarını aç. Hiçbir ağa bağlanma, sonra geri dön",
+            Toast.LENGTH_LONG
+        ).show()
+        try {
+            startActivity(Intent(Settings.Panel.ACTION_WIFI))
+        } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {}
+        }
+    }
+
+    private fun agiKur(sonra: () -> Unit) {
+        Toast.makeText(this, "📡 Kendi Wi-Fi ağı kuruluyor…", Toast.LENGTH_SHORT).show()
+        WifiAg.ac(this) { tamam, mesaj ->
+            if (!tamam) {
+                // ag kurulamasa da yayini engelleme (hotspot vb. ile kullanilabilir)
+                Toast.makeText(
+                    this,
+                    "${mesaj ?: "Kendi Wi-Fi ağı kurulamadı"}. Yayın yine de başlıyor; istersen hotspot kullan",
+                    Toast.LENGTH_LONG
+                ).show()
             }
+            sonra()
+            ui.postDelayed({ yenile() }, 1500)
         }
     }
 

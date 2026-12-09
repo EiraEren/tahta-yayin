@@ -2,6 +2,7 @@ package com.eira.tahtayayin
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
@@ -39,13 +40,29 @@ object WifiAg {
 
     private fun nedenMetni(kod: Int): String = when (kod) {
         WifiP2pManager.P2P_UNSUPPORTED -> "Bu tablet Wi-Fi Direct desteklemiyor"
-        WifiP2pManager.BUSY -> "Wi-Fi meşgul ya da kapalı. Wi-Fi'ı açıp tekrar dene"
-        else -> "Wi-Fi ağı kurulamadı. Wi-Fi'ın açık olduğundan emin ol"
+        WifiP2pManager.BUSY -> "Tablet Wi-Fi'ı meşgul, kendi ağ kurulamadı"
+        else -> "Kendi Wi-Fi ağı kurulamadı"
     }
 
-    /** Agi kurar; sonuc ana is parcaciginda (basarili, hataMesaji) olarak doner. */
+    /** Wi-Fi anahtari acik mi? (Bir aga bagli olmak GEREKMEZ.) */
+    fun radyoAcik(ctx: Context): Boolean {
+        val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return true
+        return wm.isWifiEnabled
+    }
+
+    /** Android 9 ve oncesinde Wi-Fi anahtarini uygulama kendisi acabilir. */
+    @Suppress("DEPRECATION")
+    fun radyoyuAcmayiDene(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 29) return false
+        val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
+        return try { wm.setWifiEnabled(true) } catch (_: Exception) { false }
+    }
+
+    /** Agi kurar; mesgulse birkac kez tekrar dener. */
+    fun ac(ctx: Context, sonuc: (Boolean, String?) -> Unit) = acDene(ctx, 3, sonuc)
+
     @SuppressLint("MissingPermission")
-    fun ac(ctx: Context, sonuc: (Boolean, String?) -> Unit) {
+    private fun acDene(ctx: Context, kalanDeneme: Int, sonuc: (Boolean, String?) -> Unit) {
         if (!hazirla(ctx)) {
             sonuc(false, "Bu tablet Wi-Fi Direct desteklemiyor")
             return
@@ -61,7 +78,12 @@ object WifiAg {
 
             override fun onFailure(reason: Int) {
                 acik = false
-                sonuc(false, nedenMetni(reason))
+                if (reason != WifiP2pManager.P2P_UNSUPPORTED && kalanDeneme > 1) {
+                    // Wi-Fi yeni acildiysa bir sure mesgul olur: biraz bekleyip tekrar dene
+                    ana.postDelayed({ acDene(ctx, kalanDeneme - 1, sonuc) }, 1500)
+                } else {
+                    sonuc(false, nedenMetni(reason))
+                }
             }
         }
         val olustur = {
