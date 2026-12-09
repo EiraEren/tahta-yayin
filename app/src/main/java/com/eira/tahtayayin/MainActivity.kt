@@ -62,6 +62,12 @@ class MainActivity : Activity() {
     private lateinit var kaliteDeger: TextView
     private lateinit var fpsDeger: TextView
     private var sonUrl: String? = null
+    private lateinit var agKart: LinearLayout
+    private lateinit var agAdYazi: TextView
+    private lateinit var agQr: ImageView
+    private lateinit var agDeger: TextView
+    private var sonAgQr: String? = null
+    private var bekleyenIs: (() -> Unit)? = null
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -214,9 +220,35 @@ class MainActivity : Activity() {
         adres.addView(digerYazi)
         kok.addView(adres, lp(28))
 
+        // --- uygulamanin kendi Wi-Fi agi (SIM'siz tabletler icin)
+        agKart = kart().apply { gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE }
+        agKart.addView(yazi("📶  Önce tahtayı bu Wi-Fi'ye bağla", 15f, Renk.SOLUK).apply { gravity = Gravity.CENTER })
+        agAdYazi = yazi("", 18f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+        agKart.addView(agAdYazi)
+        agQr = ImageView(this).apply {
+            background = yuvarlak(Color.WHITE, 16)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        agKart.addView(agQr, LinearLayout.LayoutParams(dp(170), dp(170)).apply { topMargin = dp(10) })
+        agKart.addView(yazi("Telefonla okutunca Wi-Fi'ye kendiliğinden bağlanır", 12f, Renk.SOLUK).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
+        })
+        kok.addView(agKart, kok.childCount - 1, lp(28)) // adres kartinin ustune
+
         // --- kutucuklar
         val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val h = kutucuk("📶", "Hotspot", "Ayarı aç", Renk.TURKUAZ) { hotspotAc() }
+        val h = kutucuk("📡", "Kendi Wi-Fi'ı", Ayarlar.agAdi(), Renk.TURKUAZ) {
+            Ayarlar.agDegistir(this)
+            agDeger.text = Ayarlar.agAdi()
+            val aciklama = when (Ayarlar.agModu) {
+                "oto" -> "Tablet hiçbir ağda değilse kendi Wi-Fi'ını kurar"
+                "her" -> "Her yayında kendi Wi-Fi'ını kurar"
+                else -> "Kendi Wi-Fi kapalı: hotspot ya da ortak Wi-Fi kullanılır"
+            }
+            Toast.makeText(this, aciklama, Toast.LENGTH_SHORT).show()
+        }
+        agDeger = h.second
+        h.first.setOnLongClickListener { hotspotAc(); true }
         satir.addView(h.first, kutuLp(false))
         val k = kutucuk("🎨", "Kalite", Ayarlar.kaliteAdi(), Renk.MOR) {
             Ayarlar.kaliteDegistir(this)
@@ -237,8 +269,8 @@ class MainActivity : Activity() {
         val adimlar = kart()
         adimlar.addView(yazi("Nasıl kullanılır?", 16f, kalin = true))
         val liste = listOf(
-            "📶" to "Tabletten hotspot'u aç (internet gerekmez)",
-            "🖥️" to "Akıllı tahtayı bu Wi-Fi'ye bağla",
+            "📡" to "Uygulama kendi Wi-Fi'ını kurar (SIM ve internet gerekmez)",
+            "🖥️" to "Tahtayı ${WifiAg.AD} ağına bağla, şifre: ${WifiAg.SIFRE}",
             "▶️" to "Burada bir mod seç: Ekranı paylaş ya da Tahta modu",
             "🌐" to "Tahtada Chrome'u aç, yukarıdaki adresi yaz"
         )
@@ -335,6 +367,60 @@ class MainActivity : Activity() {
         ui.postDelayed({ yenile() }, 300)
     }
 
+    /** Gerekirse uygulamanin kendi Wi-Fi agini kurar, sonra devam eder. */
+    private fun agHazirla(sonra: () -> Unit) {
+        val baskaAgVar = Ag.adresler().any { !it.arayuz.startsWith("p2p") }
+        val gerek = when (Ayarlar.agModu) {
+            "kapali" -> false
+            "her" -> true
+            else -> !baskaAgVar
+        }
+        if (!gerek || WifiAg.acik) {
+            sonra()
+            return
+        }
+        izinliyse {
+            Toast.makeText(this, "📡 Wi-Fi ağı kuruluyor…", Toast.LENGTH_SHORT).show()
+            WifiAg.ac(this) { tamam, mesaj ->
+                if (!tamam) {
+                    Toast.makeText(this, mesaj ?: "Wi-Fi ağı kurulamadı", Toast.LENGTH_LONG).show()
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        try { startActivity(Intent(Settings.Panel.ACTION_WIFI)) } catch (_: Exception) {}
+                    }
+                    return@ac
+                }
+                sonra()
+                ui.postDelayed({ yenile() }, 1500)
+            }
+        }
+    }
+
+    private fun izinliyse(is_: () -> Unit) {
+        val gerekli = if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (gerekli.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            is_()
+        } else {
+            bekleyenIs = is_
+            requestPermissions(gerekli, 8)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 8) return
+        val is_ = bekleyenIs
+        bekleyenIs = null
+        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+            is_?.invoke()
+        } else {
+            Toast.makeText(this, "Yakındaki cihazlar izni olmadan kendi Wi-Fi'ı kurulamaz", Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Yayini baslatir ama tahtaya girmez: once adres/QR gorunsun. */
     private fun cizimBaslat() {
         if (!Durum.yayinda) YayinServisi.cizimBaslat(this)
@@ -352,13 +438,13 @@ class MainActivity : Activity() {
         val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         satir.addView(
             modKarti("✏️", "Tahtadan çiz", "Uygulamanın kendi çizim tahtası, gecikmesiz", Renk.MOR) {
-                dlg.dismiss(); cizimBaslat()
+                dlg.dismiss(); agHazirla { cizimBaslat() }
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         satir.addView(
             modKarti("📱", "Ekranı paylaş", "Tabletteki herhangi bir uygulamayı yansıt", Renk.MAVI) {
-                dlg.dismiss(); ekranBaslat()
+                dlg.dismiss(); agHazirla { ekranBaslat() }
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) }
         )
@@ -444,6 +530,19 @@ class MainActivity : Activity() {
             qr.visibility = View.GONE
             digerYazi.text = ""
             sonUrl = null
+        }
+
+        if (WifiAg.acik) {
+            agKart.visibility = View.VISIBLE
+            agAdYazi.text = "${WifiAg.gercekAd}\n🔑 ${WifiAg.gercekSifre}"
+            val q = WifiAg.qrMetni()
+            if (q != sonAgQr) {
+                try { agQr.setImageBitmap(Qr.olustur(q)) } catch (_: Exception) {}
+                sonAgQr = q
+            }
+        } else {
+            agKart.visibility = View.GONE
+            sonAgQr = null
         }
 
         Durum.hata?.let {

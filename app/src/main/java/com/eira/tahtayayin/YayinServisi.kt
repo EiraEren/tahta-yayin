@@ -279,6 +279,7 @@ class YayinServisi : Service() {
         } catch (_: Exception) {}
         projeksiyon = null
         isParcacigi?.quitSafely()
+        WifiAg.kapat()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

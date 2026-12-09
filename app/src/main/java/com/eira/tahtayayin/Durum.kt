@@ -62,6 +62,17 @@ object Ayarlar {
         Triple("Yüksek", 1920, 85)
     )
     private val fpsler = listOf(15, 30, 45, 60)
+    private val agModlari = listOf("oto", "her", "kapali")
+    private val agAdlari = mapOf("oto" to "Otomatik", "her" to "Her zaman", "kapali" to "Kapalı")
+    var agModu = "oto"
+        private set
+
+    fun agAdi(): String = agAdlari[agModu] ?: agModu
+
+    fun agDegistir(c: Context) {
+        agModu = agModlari[(agModlari.indexOf(agModu) + 1) % agModlari.size]
+        kaydet(c)
+    }
     private var kaliteNo = 1
 
     fun yukle(c: Context) {
@@ -69,6 +80,7 @@ object Ayarlar {
         kaliteNo = p.getInt("kalite", 1).coerceIn(0, kaliteler.size - 1)
         uygula()
         Durum.fps = p.getInt("fps", 30).let { if (it in fpsler) it else 30 }
+        agModu = p.getString("ag", "oto")?.takeIf { it in agModlari } ?: "oto"
     }
 
     private fun uygula() {
@@ -94,6 +106,7 @@ object Ayarlar {
         c.getSharedPreferences("ayar", Context.MODE_PRIVATE).edit()
             .putInt("kalite", kaliteNo)
             .putInt("fps", Durum.fps)
+            .putString("ag", agModu)
             .apply()
     }
 }
@@ -102,6 +115,7 @@ object Ag {
     data class Adres(val arayuz: String, val ip: String, val tur: String)
 
     private fun oncelik(ad: String): Int = when {
+        ad.startsWith("p2p") -> if (WifiAg.acik) -1 else 3
         ad.startsWith("ap") || ad.startsWith("swlan") || ad.contains("softap") -> 0
         ad.startsWith("wlan") -> 1
         ad.startsWith("eth") -> 2
@@ -109,13 +123,14 @@ object Ag {
     }
 
     private fun tur(ad: String): String = when {
+        ad.startsWith("p2p") -> "Tahta Wi-Fi"
         ad.startsWith("ap") || ad.startsWith("swlan") || ad.contains("softap") -> "Hotspot"
         ad.startsWith("wlan") -> "Wi-Fi"
         ad.startsWith("eth") -> "Kablo"
         else -> ad
     }
 
-    private val atla = listOf("rmnet", "ccmni", "dummy", "tun", "lo", "p2p", "rev_rmnet", "v4-")
+    private val atla = listOf("rmnet", "ccmni", "dummy", "tun", "lo", "rev_rmnet", "v4-")
 
     fun adresler(): List<Adres> {
         val sonuc = ArrayList<Adres>()
