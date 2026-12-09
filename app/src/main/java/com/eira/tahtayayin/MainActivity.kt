@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var agDeger: TextView
     private var sonAgQr: String? = null
     private var bekleyenIs: (() -> Unit)? = null
+    private val izinSatirlari = ArrayList<Triple<String, TextView, TextView>>() // izin, durum, buton
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -108,6 +109,8 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            getSharedPreferences("ayar", MODE_PRIVATE).edit()
+                .putBoolean("soruldu_${Manifest.permission.POST_NOTIFICATIONS}", true).apply()
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
     }
@@ -265,6 +268,45 @@ class MainActivity : Activity() {
         satir.addView(f.first, kutuLp(true))
         kok.addView(satir, lp(14))
 
+        // --- izinler
+        val izinKart = kart()
+        izinKart.addView(yazi("🔐  İzinler", 16f, kalin = true))
+        for ((izin, ikon, ad, aciklama) in izinListesi()) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            r.addView(
+                yazi(ikon, 20f).apply { gravity = Gravity.CENTER; background = yuvarlak(Renk.KART2, 12) },
+                LinearLayout.LayoutParams(dp(42), dp(42))
+            )
+            val metin = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, dp(8), 0)
+            }
+            metin.addView(yazi(ad, 15f, kalin = true))
+            val durumT = yazi(aciklama, 12f, Renk.SOLUK)
+            metin.addView(durumT)
+            r.addView(metin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val btn = yazi("", 14f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener { izinIste(izin) }
+            }
+            r.addView(btn)
+            r.setOnClickListener { izinIste(izin) }
+            izinSatirlari.add(Triple(izin, durumT, btn))
+            izinKart.addView(r, lp(12))
+        }
+        izinKart.addView(
+            yazi("⚙️  Uygulama ayarlarını aç", 14f, Renk.MAVI, true).apply {
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener { ayarlariAc() }
+            },
+            lp(12)
+        )
+        kok.addView(izinKart, lp(14))
+
         // --- adimlar
         val adimlar = kart()
         adimlar.addView(yazi("Nasıl kullanılır?", 16f, kalin = true))
@@ -395,6 +437,57 @@ class MainActivity : Activity() {
         }
     }
 
+    private data class IzinBilgi(val izin: String, val ikon: String, val ad: String, val aciklama: String)
+
+    private fun izinListesi(): List<IzinBilgi> {
+        val l = ArrayList<IzinBilgi>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            l.add(IzinBilgi(Manifest.permission.NEARBY_WIFI_DEVICES, "📡", "Yakındaki cihazlar", "Kendi Wi-Fi ağını kurmak için"))
+            l.add(IzinBilgi(Manifest.permission.POST_NOTIFICATIONS, "🔔", "Bildirimler", "Yayın açıkken bildirimden durdurmak için"))
+        } else {
+            l.add(IzinBilgi(Manifest.permission.ACCESS_FINE_LOCATION, "📍", "Konum (Wi-Fi için)", "Eski Android'de kendi Wi-Fi ağını kurmak için"))
+        }
+        return l
+    }
+
+    private fun izinVar(izin: String) = checkSelfPermission(izin) == PackageManager.PERMISSION_GRANTED
+
+    private fun izinIste(izin: String) {
+        if (izinVar(izin)) {
+            Toast.makeText(this, "Bu izin zaten açık ✅", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val p = getSharedPreferences("ayar", MODE_PRIVATE)
+        val dahaOnceSoruldu = p.getBoolean("soruldu_$izin", false)
+        // Android ikinci retten sonra pencereyi gostermez: dogrudan ayarlara git
+        if (dahaOnceSoruldu && !shouldShowRequestPermissionRationale(izin)) {
+            Toast.makeText(this, "Ayarlar → İzinler kısmından açabilirsin", Toast.LENGTH_LONG).show()
+            ayarlariAc()
+            return
+        }
+        p.edit().putBoolean("soruldu_$izin", true).apply()
+        requestPermissions(arrayOf(izin), 9)
+    }
+
+    private fun ayarlariAc() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun izinleriGuncelle() {
+        for ((izin, durumT, btn) in izinSatirlari) {
+            val var_ = izinVar(izin)
+            btn.text = if (var_) "✅ Açık" else "Aç"
+            btn.background = yuvarlak(if (var_) 0xFF14532D.toInt() else Renk.MAVI, 20)
+            durumT.setTextColor(if (var_) Renk.SOLUK else 0xFFFCA5A5.toInt())
+        }
+    }
+
     private fun izinliyse(is_: () -> Unit) {
         val gerekli = if (Build.VERSION.SDK_INT >= 33) {
             arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
@@ -405,19 +498,23 @@ class MainActivity : Activity() {
             is_()
         } else {
             bekleyenIs = is_
+            val p = getSharedPreferences("ayar", MODE_PRIVATE).edit()
+            for (g in gerekli) p.putBoolean("soruldu_$g", true)
+            p.apply()
             requestPermissions(gerekli, 8)
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        izinleriGuncelle()
         if (requestCode != 8) return
         val is_ = bekleyenIs
         bekleyenIs = null
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             is_?.invoke()
         } else {
-            Toast.makeText(this, "Yakındaki cihazlar izni olmadan kendi Wi-Fi'ı kurulamaz", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Yakındaki cihazlar izni olmadan kendi Wi-Fi'ı kurulamaz. Aşağıdaki İzinler kısmından açabilirsin", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -544,6 +641,8 @@ class MainActivity : Activity() {
             agKart.visibility = View.GONE
             sonAgQr = null
         }
+
+        izinleriGuncelle()
 
         Durum.hata?.let {
             Toast.makeText(this, it, Toast.LENGTH_LONG).show()
