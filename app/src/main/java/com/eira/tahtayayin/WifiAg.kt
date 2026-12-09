@@ -2,7 +2,9 @@ package com.eira.tahtayayin
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.provider.Settings
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
@@ -19,6 +21,7 @@ object WifiAg {
     const val SIFRE = "tahtayayin"
 
     @Volatile var acik = false
+    @Volatile var sonHata: String? = null
     @Volatile var gercekAd: String = AD
     @Volatile var gercekSifre: String = SIFRE
 
@@ -41,7 +44,25 @@ object WifiAg {
     private fun nedenMetni(kod: Int): String = when (kod) {
         WifiP2pManager.P2P_UNSUPPORTED -> "Bu tablet Wi-Fi Direct desteklemiyor"
         WifiP2pManager.BUSY -> "Tablet Wi-Fi'ı meşgul, kendi ağ kurulamadı"
-        else -> "Kendi Wi-Fi ağı kurulamadı"
+        else -> "Kendi Wi-Fi ağı kurulamadı (Wi-Fi ve Konum açık mı?)"
+    }
+
+    /** Android 12 ve oncesinde Wi-Fi Direct icin Konum anahtari acik olmali. */
+    fun konumGerekli(): Boolean = Build.VERSION.SDK_INT < 33
+
+    fun konumAcik(ctx: Context): Boolean {
+        if (!konumGerekli()) return true
+        return try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                lm.isLocationEnabled
+            } else {
+                @Suppress("DEPRECATION")
+                Settings.Secure.getInt(ctx.contentResolver, Settings.Secure.LOCATION_MODE) != Settings.Secure.LOCATION_MODE_OFF
+            }
+        } catch (_: Exception) {
+            true
+        }
     }
 
     /** Wi-Fi anahtari acik mi? (Bir aga bagli olmak GEREKMEZ.) */
@@ -72,6 +93,7 @@ object WifiAg {
         val dinleyici = object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 acik = true
+                sonHata = null
                 bilgiAl(3)
                 sonuc(true, null)
             }
@@ -82,7 +104,8 @@ object WifiAg {
                     // Wi-Fi yeni acildiysa bir sure mesgul olur: biraz bekleyip tekrar dene
                     ana.postDelayed({ acDene(ctx, kalanDeneme - 1, sonuc) }, 1500)
                 } else {
-                    sonuc(false, nedenMetni(reason))
+                    sonHata = nedenMetni(reason)
+                    sonuc(false, sonHata)
                 }
             }
         }
@@ -99,7 +122,8 @@ object WifiAg {
                     m.createGroup(k, dinleyici)
                 }
             } catch (e: Exception) {
-                sonuc(false, "Wi-Fi ağı kurulamadı: ${e.message}")
+                sonHata = "Wi-Fi ağı kurulamadı: ${e.message}"
+                sonuc(false, sonHata)
             }
         }
         // onceden kalmis bir grup varsa once kaldir

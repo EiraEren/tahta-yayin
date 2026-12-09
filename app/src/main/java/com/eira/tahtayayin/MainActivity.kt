@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private lateinit var agQr: ImageView
     private lateinit var agDeger: TextView
     private var sonAgQr: String? = null
+    private lateinit var agTekrar: TextView
     private var bekleyenIs: (() -> Unit)? = null
     private val izinSatirlari = ArrayList<Triple<String, TextView, TextView>>() // izin, durum, buton
 
@@ -117,6 +118,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val bk = bekleyenKonum
+        if (bk != null) {
+            bekleyenKonum = null
+            if (WifiAg.konumAcik(this)) {
+                ui.postDelayed({ bk() }, 600)
+            } else {
+                Toast.makeText(this, "Konum anahtarı hâlâ kapalı", Toast.LENGTH_SHORT).show()
+            }
+        }
         val bw = bekleyenWifi
         if (bw != null) {
             bekleyenWifi = null
@@ -230,6 +240,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(10), 0, 0)
         }
         adres.addView(digerYazi)
+        agTekrar = hap("📡  Kendi Wi-Fi'ı kur", Renk.TURKUAZ) { agiYenidenKur() }.apply { visibility = View.GONE }
+        adres.addView(agTekrar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(14) })
         kok.addView(adres, lp(28))
 
         // --- uygulamanin kendi Wi-Fi agi (SIM'siz tabletler icin)
@@ -430,10 +442,39 @@ class MainActivity : Activity() {
             sonra()
             return
         }
-        izinliyse { wifiAnahtariHazir { agiKur(sonra) } }
+        izinliyse { konumHazir { wifiAnahtariHazir { agiKur(sonra) } } }
     }
 
     private var bekleyenWifi: (() -> Unit)? = null
+    private var bekleyenKonum: (() -> Unit)? = null
+
+    /** Android 12 ve oncesi: Wi-Fi Direct icin Konum anahtari acik olmali (GPS kullanilmaz). */
+    private fun konumHazir(sonra: () -> Unit) {
+        if (WifiAg.konumAcik(this)) {
+            sonra()
+            return
+        }
+        bekleyenKonum = sonra
+        Toast.makeText(
+            this,
+            "📍 Konum anahtarını aç. Android bu sürümde Wi-Fi ağı kurmak için istiyor, GPS kullanılmaz. Sonra geri dön",
+            Toast.LENGTH_LONG
+        ).show()
+        konumAyariAc()
+    }
+
+    private fun konumAyariAc() {
+        try {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } catch (_: Exception) {
+            ayarlariAc()
+        }
+    }
+
+    private fun agiYenidenKur() {
+        WifiAg.sonHata = null
+        izinliyse { konumHazir { wifiAnahtariHazir { agiKur {} } } }
+    }
 
     /** Wi-Fi'ye BAGLANMAK gerekmez; sadece anahtarin acik olmasi gerekir. */
     private fun wifiAnahtariHazir(sonra: () -> Unit) {
@@ -483,14 +524,24 @@ class MainActivity : Activity() {
             l.add(IzinBilgi(Manifest.permission.NEARBY_WIFI_DEVICES, "📡", "Yakındaki cihazlar", "Kendi Wi-Fi ağını kurmak için"))
             l.add(IzinBilgi(Manifest.permission.POST_NOTIFICATIONS, "🔔", "Bildirimler", "Yayın açıkken bildirimden durdurmak için"))
         } else {
-            l.add(IzinBilgi(Manifest.permission.ACCESS_FINE_LOCATION, "📍", "Konum (Wi-Fi için)", "Eski Android'de kendi Wi-Fi ağını kurmak için"))
+            l.add(IzinBilgi(Manifest.permission.ACCESS_FINE_LOCATION, "📍", "Konum izni (Wi-Fi için)", "Eski Android'de kendi Wi-Fi ağını kurmak için"))
+            l.add(IzinBilgi(KONUM_ANAHTARI, "🛰️", "Konum anahtarı", "Açık olmalı (Android kuralı, GPS kullanılmaz)"))
         }
         return l
     }
 
-    private fun izinVar(izin: String) = checkSelfPermission(izin) == PackageManager.PERMISSION_GRANTED
+    private val KONUM_ANAHTARI = "konum_anahtari"
+
+    private fun izinVar(izin: String) =
+        if (izin == KONUM_ANAHTARI) WifiAg.konumAcik(this)
+        else checkSelfPermission(izin) == PackageManager.PERMISSION_GRANTED
 
     private fun izinIste(izin: String) {
+        if (izin == KONUM_ANAHTARI) {
+            if (izinVar(izin)) Toast.makeText(this, "Konum zaten açık ✅", Toast.LENGTH_SHORT).show()
+            else konumAyariAc()
+            return
+        }
         if (izinVar(izin)) {
             Toast.makeText(this, "Bu izin zaten açık ✅", Toast.LENGTH_SHORT).show()
             return
@@ -635,12 +686,20 @@ class MainActivity : Activity() {
         if (acik) {
             val liste = Ag.adresler()
             if (liste.isEmpty()) {
-                adresBaslik.text = "Ağ bulunamadı"
-                adresYazi.text = "Hotspot açık mı?"
+                adresBaslik.text = "Tahtanın bağlanacağı bir ağ yok"
+                adresYazi.text = "📡❌"
                 qr.visibility = View.GONE
-                digerYazi.text = ""
+                val neden = WifiAg.sonHata
+                digerYazi.text = buildString {
+                    if (neden != null) append("Sebep: ").append(neden).append("\n")
+                    if (!WifiAg.konumAcik(this@MainActivity)) append("📍 Konum anahtarı kapalı, aşağıdaki İzinler'den aç\n")
+                    if (!WifiAg.radyoAcik(this@MainActivity)) append("📶 Wi-Fi anahtarı kapalı (bağlanman gerekmez, sadece aç)\n")
+                    append("Aşağıdaki düğmeyle kendi Wi-Fi'ını kur ya da hotspot aç")
+                }
+                agTekrar.visibility = View.VISIBLE
                 sonUrl = null
             } else {
+                agTekrar.visibility = View.GONE
                 val ana = liste[0]
                 val url = Ag.url(ana.ip)
                 adresBaslik.text = "${ana.tur}  •  Tahtada Chrome'a bunu yaz"
@@ -660,6 +719,7 @@ class MainActivity : Activity() {
                 }
             }
         } else {
+            agTekrar.visibility = View.GONE
             adresBaslik.text = "Bir mod seçince tahtaya yazacağın adres ve QR kod burada çıkacak"
             adresYazi.text = "📺"
             qr.visibility = View.GONE
